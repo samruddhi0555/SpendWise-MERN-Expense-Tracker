@@ -12,5 +12,5 @@ export const budgetService = {
   get: (month) => api.get('/budgets', { params: { month } }).then(({ data }) => data),
   save: (month, amount) => api.put(`/budgets/${month}`, { amount }).then(({ data }) => data)
 };
-export const apiMessage = (error) => error.response?.data?.message || (error.request ? 'Cannot reach the server. Check the API connection.' : error.message);
+export const apiMessage = (error) => error.response?.data?.message || (error.request ? 'Cannot reach the server. Check the API connection.' : 'The request could not be completed.');
 export default api;

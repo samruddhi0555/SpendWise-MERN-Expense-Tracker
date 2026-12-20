@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownLeft, ArrowUpRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Coffee, Download, Plus, Search, SlidersHorizontal, Sparkles, Wallet, X } from 'lucide-react';
 import Sidebar from './components/Sidebar.jsx';
 import StatCard from './components/StatCard.jsx';
@@ -7,7 +7,8 @@ import ExpenseTable from './components/ExpenseTable.jsx';
 import { CategoryChart, DailyChart } from './components/Charts.jsx';
 import { CATEGORIES } from './components/constants.js';
 import { expenseService, budgetService, apiMessage } from './services/api.js';
-import { localMonth, monthLabel } from './utils/date.js';
+import { dateOnly, isValidMonth, localMonth, monthLabel } from './utils/date.js';
+import { toCsv } from './utils/csv.js';
 import { money } from './utils/currency.js';
 
 export default function App() {
@@ -30,14 +31,17 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const requestId = useRef(0);
 
   useEffect(() => { const timer = setTimeout(() => setSearch(searchInput.trim()), 250); return () => clearTimeout(timer); }, [searchInput]);
   const load = useCallback(async () => {
+    const currentRequest = ++requestId.current;
     setLoading(true); setError('');
     try {
       const [rows, allRows, b] = await Promise.all([expenseService.list({ month, ...(category !== 'All categories' ? { category } : {}), ...(search ? { search } : {}) }), expenseService.list({ month }), budgetService.get(month)]);
+      if (currentRequest !== requestId.current) return;
       setExpenses(rows); setMonthExpenses(allRows); setBudget(b.amount); setBudgetInput(b.amount ? String(b.amount) : '');
-    } catch (e) { setError(apiMessage(e)); } finally { setLoading(false); }
+    } catch (e) { if (currentRequest === requestId.current) setError(apiMessage(e)); } finally { if (currentRequest === requestId.current) setLoading(false); }
   }, [month, category, search]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (!notice) return; const timer = setTimeout(() => setNotice(''), 3200); return () => clearTimeout(timer); }, [notice]);
@@ -49,8 +53,8 @@ export default function App() {
   const setOffset = (offset) => { const [y,m] = month.split('-').map(Number); const next = new Date(y, m - 1 + offset, 1); setMonth(`${next.getFullYear()}-${String(next.getMonth()+1).padStart(2,'0')}`); };
   const saveExpense = async (payload) => { setSaving(true); try { if (modal?._id) await expenseService.update(modal._id, payload); else await expenseService.create(payload); setModal(null); setNotice(modal?._id ? 'Expense updated' : 'Expense added'); await load(); } catch (e) { throw apiMessage(e); } finally { setSaving(false); } };
   const deleteExpense = async () => { try { await expenseService.remove(confirmDelete._id); setConfirmDelete(null); setNotice('Expense deleted'); await load(); } catch (e) { setError(apiMessage(e)); setConfirmDelete(null); } };
-  const saveBudget = async (event) => { event.preventDefault(); const amount = Number(budgetInput); if (!Number.isFinite(amount) || amount < 0) return setError('Enter a valid budget amount.'); setBudgetSaving(true); try { const result = await budgetService.save(month, amount); setBudget(result.amount); setBudgetEditing(false); setNotice('Monthly budget updated'); } catch (e) { setError(apiMessage(e)); } finally { setBudgetSaving(false); } };
-  const exportCsv = () => { if (!expenses.length) return setNotice('There are no visible expenses to export'); const rows = [['Description','Category','Date','Amount','Note'], ...expenses.map(e => [e.description,e.category,new Date(e.date).toISOString().slice(0,10),e.amount,e.note || ''])]; const csv = rows.map(row => row.map(v => `"${String(v).replaceAll('"','""')}"`).join(',')).join('\n'); const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); link.download = `spendwise-${month}.csv`; link.click(); URL.revokeObjectURL(link.href); };
+  const saveBudget = async (event) => { event.preventDefault(); const amount = Number(budgetInput); if (!isValidMonth(month) || budgetInput.trim() === '' || !Number.isFinite(amount) || amount < 0) return setError('Enter a valid budget amount.'); setBudgetSaving(true); try { const result = await budgetService.save(month, amount); setBudget(result.amount); setBudgetEditing(false); setNotice('Monthly budget updated'); } catch (e) { setError(apiMessage(e)); } finally { setBudgetSaving(false); } };
+  const exportCsv = () => { if (!expenses.length) return setNotice('There are no visible expenses to export'); const rows = [['Description','Category','Date','Amount','Note'], ...expenses.map(e => [e.description,e.category,dateOnly(e.date),e.amount,e.note || ''])]; const csv = toCsv(rows); const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'})); link.download = `spendwise-${month}.csv`; link.click(); URL.revokeObjectURL(link.href); };
   const changeSection = (name) => { setActive(name); if (name === 'Transactions') document.getElementById('transactions')?.scrollIntoView({behavior:'smooth'}); if (name === 'Analytics') document.getElementById('analytics')?.scrollIntoView({behavior:'smooth'}); if (name === 'Overview') window.scrollTo({top:0,behavior:'smooth'}); if (name === 'Settings') setBudgetEditing(true); };
   return <div className="app-shell"><Sidebar active={active} onSelect={changeSection} open={menuOpen} onClose={()=>setMenuOpen(false)}/><main className="main-content"><header className="topbar"><div className="topbar-left"><button className="icon-button mobile-menu" aria-label="Open navigation" onClick={()=>setMenuOpen(true)}><SlidersHorizontal size={19}/></button><div className="breadcrumb"><span>Workspace</span><span className="crumb-slash">/</span><strong>{active}</strong></div></div><div className="topbar-right"><div className="month-control"><CalendarDays size={15}/><span>{monthLabel(month)}</span><button aria-label="Previous month" onClick={()=>setOffset(-1)}><ChevronLeft size={15}/></button><button aria-label="Next month" onClick={()=>setOffset(1)}><ChevronRight size={15}/></button></div><span className="top-divider"/><button className="help-button" title="About SpendWise"><CircleHelp size={18}/></button><span className="top-avatar">S</span></div></header>
   <div className="page-wrap"><section className="welcome-row"><div><div className="eyebrow welcome-eyebrow"><Sparkles size={13}/> YOUR PERSONAL FINANCE</div><h1>Good to see you<span className="heading-dot">.</span></h1><p>Here’s how your money is looking this month.</p></div><button className="button button-primary add-top" onClick={()=>setModal({})}><Plus size={17}/> Add expense</button></section>

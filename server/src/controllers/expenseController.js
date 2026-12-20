@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
 import Expense, { CATEGORIES } from '../models/Expense.js';
+import { isValidExpenseAmount, isValidMonth } from '../utils/validation.js';
 
 const monthBounds = (month) => {
-  if (!/^\d{4}-\d{2}$/.test(month || '')) return null;
+  if (!isValidMonth(month)) return null;
   const start = new Date(`${month}-01T00:00:00.000Z`);
   if (Number.isNaN(start.valueOf()) || start.toISOString().slice(0, 7) !== month) return null;
   const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1));
@@ -26,11 +27,13 @@ export async function listExpenses(req, res) {
 }
 
 export async function createExpense(req, res) {
+  if (!isValidExpenseAmount(req.body?.amount)) return res.status(400).json({ message: 'Expense amount must be a valid positive number' });
   const expense = await Expense.create(req.body);
   res.status(201).json(expense);
 }
 
 export async function updateExpense(req, res) {
+  if (Object.hasOwn(req.body || {}, 'amount') && !isValidExpenseAmount(req.body.amount)) return res.status(400).json({ message: 'Expense amount must be a valid positive number' });
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: 'Expense not found' });
   const expense = await Expense.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
   if (!expense) return res.status(404).json({ message: 'Expense not found' });

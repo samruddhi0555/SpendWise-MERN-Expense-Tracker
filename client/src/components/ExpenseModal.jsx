@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { CATEGORIES } from './constants.js';
+import { dateInputValue, dateOnly } from '../utils/date.js';
 
-const blank = () => ({ description: '', amount: '', category: 'Food & Dining', date: new Date().toISOString().slice(0, 10), note: '' });
+const blank = () => ({ description: '', amount: '', category: 'Food & Dining', date: dateInputValue(), note: '' });
 export default function ExpenseModal({ expense, onClose, onSave, saving }) {
   const [form, setForm] = useState(blank);
   const [error, setError] = useState('');
   useEffect(() => {
-    setForm(expense ? { description: expense.description, amount: String(expense.amount), category: expense.category, date: new Date(expense.date).toISOString().slice(0, 10), note: expense.note || '' } : blank());
+    setForm(expense ? { description: expense.description, amount: String(expense.amount), category: expense.category, date: dateOnly(expense.date), note: expense.note || '' } : blank());
     setError('');
   }, [expense]);
   const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   const submit = async (event) => {
     event.preventDefault();
     if (!form.description.trim()) return setError('Add a short description for this expense.');
-    if (!Number.isFinite(Number(form.amount)) || Number(form.amount) <= 0) return setError('Enter an amount greater than zero.');
+    if (form.amount.trim() === '' || !Number.isFinite(Number(form.amount)) || Number(form.amount) <= 0) return setError('Enter an amount greater than zero.');
     if (!form.date) return setError('Choose a date for this expense.');
     try { await onSave({ ...form, description: form.description.trim(), amount: Number(form.amount) }); } catch (e) { setError(e); }
   };
