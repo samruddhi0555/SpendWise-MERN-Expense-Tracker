@@ -1,0 +1,21 @@
+import express from 'express';
+import cors from 'cors';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import expenseRoutes from './routes/expenseRoutes.js';
+import budgetRoutes from './routes/budgetRoutes.js';
+import { errorHandler, notFound } from './middleware/errorHandler.js';
+
+const app = express();
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173' }));
+app.use(express.json({ limit: '32kb' }));
+app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+app.use('/api/expenses', expenseRoutes);
+app.use('/api/budgets', budgetRoutes);
+const clientDist = path.resolve(__dirname, '../../client/dist');
+app.use(express.static(clientDist));
+app.get('*', (req, res, next) => req.path.startsWith('/api/') ? next() : res.sendFile(path.join(clientDist, 'index.html'), (error) => error && next()));
+app.use(notFound);
+app.use(errorHandler);
+export default app;
